@@ -2,22 +2,33 @@
 
     {% set default_schema = target.schema %}
 
-    {# seeds go in a global `raw` schema #}
+    {#
+        Seeds always land in their literal custom schema (e.g. `raw`),
+        completely independent of the target environment. This ensures
+        that all environments read source data from the same `raw` schema.
+    #}
     {% if node.resource_type == 'seed' %}
         {{ custom_schema_name | trim }}
 
-    {# non-specified schemas go to the default target schema #}
+    {#
+        Models with no custom schema override go straight to the target
+        schema (dev / ci / staging / prod), keeping each environment
+        fully isolated.
+    #}
     {% elif custom_schema_name is none %}
         {{ default_schema }}
 
-
-    {# specified custom schema names go to the schema name prepended with the the default schema name in prod (as this is an example project we want the schemas clearly labeled) #}
-    {% elif target.name == 'prod' %}
+    {#
+        Models that declare a custom schema (e.g. `+schema: finance`) get
+        prefixed with the target schema so every environment stays isolated:
+            dev       → dev_finance
+            ci        → pr_42_finance
+            staging   → staging_finance
+            prod      → prod_finance
+    #}
+    {% else %}
         {{ default_schema }}_{{ custom_schema_name | trim }}
 
-    {# specified custom schemas go to the default target schema for non-prod targets #}
-    {% else %}
-        {{ default_schema }}
     {% endif %}
 
 {% endmacro %}

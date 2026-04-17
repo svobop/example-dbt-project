@@ -1,0 +1,63 @@
+# This file is committed to the repo and used as the source for CI/CD.
+# It uses dbt's env_var() function so no credentials are stored here.
+#
+# For local development, copy this file to profiles.yml (already gitignored)
+# and either set the env vars or replace the env_var() calls with your values.
+#
+# Required env vars for CI/CD (set as GitHub Actions secrets):
+#   DBT_HOST     - Postgres host (e.g. localhost)
+#   DBT_PORT     - Postgres port (e.g. 5432)
+#   DBT_USER     - Postgres user
+#   DBT_PASSWORD - Postgres password
+#   DBT_DBNAME   - Postgres database name (e.g. jaffle_shop)
+#
+# For CI runs, additionally set:
+#   DBT_SCHEMA   - The isolated PR schema (e.g. pr_42)
+
+default:
+  target: dev
+  outputs:
+
+    # ── Local development ────────────────────────────────────────────────────
+    dev:
+      type: postgres
+      host: localhost
+      port: 5432
+      user: dbt
+      password: dbt
+      dbname: jaffle_shop
+      schema: dev
+      threads: 4
+
+    # ── Pull request isolation ───────────────────────────────────────────────
+    ci:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      user: "{{ env_var('DBT_USER', 'dbt') }}"
+      password: "{{ env_var('DBT_PASSWORD', 'dbt') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'jaffle_shop') }}"
+      schema: "{{ env_var('DBT_SCHEMA') }}"
+      threads: 4
+
+    # ── Staging environment ──────────────────────────────────────────────────
+    staging:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      user: "{{ env_var('DBT_USER', 'dbt') }}"
+      password: "{{ env_var('DBT_PASSWORD', 'dbt') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'jaffle_shop') }}"
+      schema: staging
+      threads: 4
+
+    # ── Production environment ───────────────────────────────────────────────
+    prod:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      user: "{{ env_var('DBT_USER', 'dbt') }}"
+      password: "{{ env_var('DBT_PASSWORD', 'dbt') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'jaffle_shop') }}"
+      schema: prod
+      threads: 4

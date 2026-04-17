@@ -1,81 +1,70 @@
-name: dbt Cloud CI
+name: CI
+
 on:
   pull_request:
     branches:
       - main
       - staging
+
 jobs:
-  run_snowflake:
-    name: dbt Cloud PR CI Snowflake
-    runs-on: macos-latest
+  dbt_build:
+    name: dbt build (pr_${{ github.event.pull_request.number }})
+    runs-on: self-hosted
 
     env:
-      DBT_ACCOUNT_ID: 188483
-      DBT_PROJECT_ID: 283328
-      DBT_PR_JOB_ID: 552843
-      DBT_API_KEY: ${{ secrets.DBT_CLOUD_API_KEY }}
-      DBT_JOB_CAUSE: "GitHub Actions Request"
-      DBT_JOB_BRANCH: ${{ github.head_ref }}
-      DBT_JOB_SCHEMA_OVERRIDE: dbt_jsdx__pr_${{ github.head_ref}}
+      DBT_HOST: ${{ secrets.DBT_HOST }}
+      DBT_PORT: ${{ secrets.DBT_PORT }}
+      DBT_USER: ${{ secrets.DBT_USER }}
+      DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
+      DBT_DBNAME: ${{ secrets.DBT_DBNAME }}
+      # Each PR gets its own isolated schema so concurrent PRs never collide
+      DBT_SCHEMA: pr_${{ github.event.pull_request.number }}
 
     steps:
-      - uses: "actions/checkout@v4"
-      - uses: "actions/setup-python@v5"
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-      - name: Install uv
-        run: python3 -m pip install uv
-      - name: Install deps
-        run: uv pip install -r requirements.txt --system
-      - name: Run dbt Cloud job
-        run: python3 .github/workflows/scripts/dbt_cloud_run_job.py
+          path: ~/.cache/pip
+          key: pip-dbt-postgres-${{ hashFiles('package-lock.yml') }}
+          restore-keys: pip-dbt-postgres-
 
-  run_bigquery:
-    name: dbt Cloud PR CI BigQuery
-    runs-on: macos-latest
+      - name: Install dbt
+        run: pip install dbt-core dbt-postgres --quiet
 
-    env:
-      DBT_ACCOUNT_ID: 188483
-      DBT_PROJECT_ID: 275557
-      DBT_PR_JOB_ID: 561096
-      DBT_API_KEY: ${{ secrets.DBT_CLOUD_API_KEY }}
-      DBT_JOB_CAUSE: "GitHub Actions Request"
-      DBT_JOB_BRANCH: ${{ github.head_ref }}
-      DBT_JOB_SCHEMA_OVERRIDE: dbt_jsdx__pr_${{ github.head_ref}}
+      - name: Prepare profiles.yml
+        run: cp profiles.yml.template profiles.yml
 
-    steps:
-      - uses: "actions/checkout@v4"
-      - uses: "actions/setup-python@v5"
+      - name: Cache dbt packages
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-      - name: Install uv
-        run: python3 -m pip install uv
-      - name: Install deps
-        run: uv pip install -r requirements.txt --system
-      - name: Run dbt Cloud job
-        run: python3 .github/workflows/scripts/dbt_cloud_run_job.py
+          path: dbt_packages/
+          key: dbt-packages-${{ hashFiles('package-lock.yml') }}
 
-  run_postgres:
-    name: dbt Cloud PR CI Postgres
-    runs-on: macos-latest
+      - name: Install dbt packages
+        run: dbt deps --profiles-dir .
 
-    env:
-      DBT_ACCOUNT_ID: 188483
-      DBT_PROJECT_ID: 288405
-      DBT_PR_JOB_ID: 577887
-      DBT_API_KEY: ${{ secrets.DBT_CLOUD_API_KEY }}
-      DBT_JOB_CAUSE: "GitHub Actions Request"
-      DBT_JOB_BRANCH: ${{ github.head_ref }}
-      DBT_JOB_SCHEMA_OVERRIDE: dbt_jsdx__pr_${{ github.head_ref}}
+      - name: dbt build
+        run: dbt build --profiles-dir . --target ci
 
-    steps:
-      - uses: "actions/checkout@v4"
-      - uses: "actions/setup-python@v5"
-        with:
-          python-version: "3.12"
-      - name: Install uv
-        run: python3 -m pip install uv
-      - name: Install deps
-        run: uv pip install -r requirements.txt --system
-      - name: Run dbt Cloud job
-        run: python3 .github/workflows/scripts/dbt_cloud_run_job.py
+      - name: Drop PR schema
+        # Always runs — keeps the database tidy whether the build passed or failed
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import os, psycopg2
+          schema = os.environ["DBT_SCHEMA"]
+          conn = psycopg2.connect(
+              host=os.environ["DBT_HOST"],
+              port=int(os.environ.get("DBT_PORT", 5432)),
+              user=os.environ["DBT_USER"],
+              password=os.environ["DBT_PASSWORD"],
+              dbname=os.environ["DBT_DBNAME"],
+          )
+          conn.autocommit = True
+          conn.cursor().execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+          print(f"Dropped schema: {schema}")
+          conn.close()
+          EOF

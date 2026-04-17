@@ -1,0 +1,51 @@
+services:
+
+  # ── Postgres ─────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:15
+    container_name: jaffle-postgres
+    environment:
+      POSTGRES_USER: dbt
+      POSTGRES_PASSWORD: dbt
+      POSTGRES_DB: jaffle_shop
+    ports:
+      # Exposed so you can connect locally with psql or a DB GUI
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - jaffle-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbt -d jaffle_shop"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── GitHub Actions self-hosted runner ─────────────────────────────────────────
+  runner:
+    build:
+      context: .
+      dockerfile: Containerfile
+    container_name: jaffle-runner
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      # Persistent workspace — job caches survive container restarts
+      - runner_work:/home/runner/actions-runner/_work
+    networks:
+      - jaffle-net
+    restart: unless-stopped
+
+networks:
+  jaffle-net:
+    driver: bridge
+
+volumes:
+  # Postgres data survives `podman compose down` (use `podman compose down -v` to wipe)
+  postgres_data:
+  # GitHub Actions runner workspace and pip cache
+  runner_work:
