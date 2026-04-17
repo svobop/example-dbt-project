@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "postgres": {
+      "type": "local",
+      "command": [
+        "uvx",
+        "--python", "3.12",
+        "postgres-mcp",
+        "--access-mode=unrestricted"
+      ],
+      "environment": {
+        "DATABASE_URI": "postgresql://dbt:dbt@localhost:5432/jaffle_shop"
+      }
+    }
+  }
+}
