@@ -33,9 +33,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      # Persistent workspace — job caches survive container restarts
-      - runner_work:/home/runner/actions-runner/_work
     networks:
       - jaffle-net
     restart: unless-stopped
@@ -47,5 +44,3 @@ networks:
 volumes:
   # Postgres data survives `podman compose down` (use `podman compose down -v` to wipe)
   postgres_data:
-  # GitHub Actions runner workspace and pip cache
-  runner_work:
